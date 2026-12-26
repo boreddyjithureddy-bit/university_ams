@@ -1,0 +1,232 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>University AMS — Vice-Chancellor Dashboard</title>
+  <link rel="stylesheet" href="../css/theme.css" />
+  <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+</head>
+<body>
+  <div class="layout">
+    <aside class="sidebar">
+      <h2>University AMS</h2>
+      <p class="sub">Vice-Chancellor Office</p>
+      <a href="vc-dashboard.html" class="nav-link active">Executive KPI Overview</a>
+      <a href="hr-dashboard.html" class="nav-link">Recruitment &amp; Staff</a>
+      <a href="finance-dashboard.html" class="nav-link">Salary Expenditure</a>
+      <a href="registrar-dashboard.html" class="nav-link">Registrar</a>
+      <a href="chancellor-dashboard.html" class="nav-link">Chancellor View</a>
+      <div style="margin-top:auto;">
+        <button class="btn btn-danger" style="width:100%;" onclick="logout()">Sign Out</button>
+      </div>
+    </aside>
+
+    <div>
+      <header class="topbar">
+        <div>
+          <h1>Vice-Chancellor Dashboard</h1>
+          <p class="muted">University-wide performance, staffing &amp; approval overview</p>
+        </div>
+        <span class="badge">ROLE: VC</span>
+      </header>
+
+      <main class="content">
+        <div class="kpi-grid">
+          <div class="card">
+            <p class="muted">TOTAL EMPLOYEES</p>
+            <div class="kpi-val" id="vcTotalEmps">0</div>
+            <span class="muted">Across 6 Departments</span>
+          </div>
+          <div class="card">
+            <p class="muted">CSE SPECIALIZATIONS</p>
+            <div class="kpi-val">13</div>
+            <span class="muted">4 Active Clusters</span>
+          </div>
+          <div class="card">
+            <p class="muted">PENDING APPROVALS</p>
+            <div class="kpi-val" style="color:var(--amber);" id="vcPendingCount">0</div>
+            <span class="muted">Live Leave Requests</span>
+          </div>
+          <div class="card">
+            <p class="muted">MONTHLY PAYROLL</p>
+            <div class="kpi-val" style="color:var(--emerald);" id="vcPayroll">&#8377;0</div>
+            <span class="muted">Est. Gross (Basic + DA + HRA)</span>
+          </div>
+        </div>
+
+        <div class="chart-grid">
+          <div class="card">
+            <h3>Department-Wise Staffing (6 Core Depts)</h3>
+            <canvas id="deptChart" height="120"></canvas>
+          </div>
+          <div class="card">
+            <h3>Employee Category Distribution</h3>
+            <canvas id="roleChart" height="180"></canvas>
+          </div>
+        </div>
+
+        <div class="card">
+          <h3>Pending Executive Leave Approvals</h3>
+          <table>
+            <thead>
+              <tr>
+                <th>ID</th>
+                <th>Employee</th>
+                <th>Dept</th>
+                <th>Type</th>
+                <th>Dates</th>
+                <th>Status</th>
+                <th>Action</th>
+              </tr>
+            </thead>
+            <tbody id="vcApprovalsTable">
+              <tr><td colspan="7" class="muted">Loading live requests...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </main>
+    </div>
+  </div>
+
+  <script src="../js/auth-guard.js"></script>
+  <script>
+    const API_BASE =
+      window.location.hostname === "127.0.0.1" || window.location.hostname === "localhost"
+        ? "http://127.0.0.1:8000/api"
+        : "/api";
+
+    const DEPTS = ["CSE", "ECE", "CIVIL", "CHEMICAL", "MECH", "EEE"];
+    let deptChartInstance = null;
+    let roleChartInstance = null;
+
+    function renderCharts(emps) {
+      const deptCounts = DEPTS.map(d => emps.filter(e => e.department_code === d).length);
+      const roleMap = {};
+      emps.forEach(e => {
+        const r = e.role_code || "EMPLOYEE";
+        roleMap[r] = (roleMap[r] || 0) + 1;
+      });
+
+      if (deptChartInstance) deptChartInstance.destroy();
+      deptChartInstance = new Chart(document.getElementById("deptChart"), {
+        type: "bar",
+        data: {
+          labels: DEPTS,
+          datasets: [{
+            label: "Staff Count",
+            data: deptCounts,
+            backgroundColor: "#2563eb",
+            borderRadius: 6
+          }]
+        },
+        options: {
+          responsive: true,
+          plugins: { legend: { display: false } },
+          scales: {
+            y: { beginAtZero: true, ticks: { stepSize: 1, color: "#94a3b8" } },
+            x: { ticks: { color: "#94a3b8" } }
+          }
+        }
+      });
+
+      if (roleChartInstance) roleChartInstance.destroy();
+      roleChartInstance = new Chart(document.getElementById("roleChart"), {
+        type: "doughnut",
+        data: {
+          labels: Object.keys(roleMap),
+          datasets: [{
+            data: Object.values(roleMap),
+            backgroundColor: ["#38bdf8", "#2563eb", "#10b981", "#f59e0b", "#f43f5e", "#818cf8"]
+          }]
+        },
+        options: {
+          responsive: true,
+          plugins: { legend: { labels: { color: "#cbd5e1" } } }
+        }
+      });
+    }
+
+    async function loadVCDashboard() {
+      // 1. Live employees, KPIs & charts
+      try {
+        const empRes = await fetch(`${API_BASE}/employees`);
+        const empData = await empRes.json();
+        const emps = empData.employees || [];
+
+        const totalBasic = emps.reduce((s, e) => s + Number(e.basic_salary || 0), 0);
+        const estGross = Math.round(totalBasic * 1.62); // Basic + 46% DA + 16% HRA
+
+        document.getElementById("vcTotalEmps").textContent = emps.length;
+        document.getElementById("vcPayroll").textContent = "₹" + estGross.toLocaleString("en-IN");
+        renderCharts(emps);
+      } catch {
+        console.error("Failed to load /api/employees");
+      }
+
+      // 2. Live leave requests
+      const tbody = document.getElementById("vcApprovalsTable");
+      try {
+        const leaveRes = await fetch(`${API_BASE}/leaves`);
+        const leaveData = await leaveRes.json();
+        const leaves = leaveData.leaves || [];
+        const pending = leaves.filter(l => l.status === "PENDING");
+
+        document.getElementById("vcPendingCount").textContent = pending.length;
+
+        if (!leaves.length) {
+          tbody.innerHTML = `<tr><td colspan="7" class="muted">No leave requests in the queue.</td></tr>`;
+          return;
+        }
+
+        tbody.innerHTML = leaves.map(l => {
+          const isPending = l.status === "PENDING";
+          const color =
+            l.status === "APPROVED" ? "var(--emerald)" :
+            l.status === "REJECTED" ? "var(--rose)" : "var(--amber)";
+
+          return `
+            <tr>
+              <td>#${l.id}</td>
+              <td><strong>${l.full_name}</strong><br><span class="muted">${l.employee_code}</span></td>
+              <td>${l.department_code}</td>
+              <td>${l.leave_type}</td>
+              <td>${l.from_date} to ${l.to_date}</td>
+              <td style="color:${color}; font-weight:600;">${l.status}</td>
+              <td>
+                ${isPending ? `
+                  <button class="btn" style="padding:5px 10px; font-size:0.78rem; margin-right:6px;"
+                    onclick="reviewVCLeave(${l.id}, 'APPROVED')">Approve</button>
+                  <button class="btn btn-danger" style="padding:5px 10px; font-size:0.78rem;"
+                    onclick="reviewVCLeave(${l.id}, 'REJECTED')">Reject</button>
+                ` : `<span class="muted">Reviewed</span>`}
+              </td>
+            </tr>
+          `;
+        }).join("");
+      } catch {
+        tbody.innerHTML = `<tr><td colspan="7" style="color:var(--rose);">Unable to reach ${API_BASE}/leaves.</td></tr>`;
+      }
+    }
+
+    async function reviewVCLeave(id, status) {
+      const user = JSON.parse(localStorage.getItem("ams_user") || "{}");
+      const res = await fetch(`${API_BASE}/leaves/${id}/status`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          status,
+          reviewed_by: user.full_name || "Vice-Chancellor"
+        })
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        return alert(err.detail || "Failed to update leave status.");
+      }
+      loadVCDashboard();
+    }
+
+    loadVCDashboard();
+  </script>
+</body>
+</html>

@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>University AMS — Finance Dashboard</title>
+  <link rel="stylesheet" href="../css/theme.css" />
+</head>
+<body>
+  <div class="layout">
+    <aside class="sidebar">
+      <h2>University AMS</h2>
+      <p class="sub">Finance &amp; Payroll Office</p>
+      <a href="finance-dashboard.html" class="nav-link active">Monthly Payroll</a>
+      <a href="hr-dashboard.html" class="nav-link">HR &amp; Directory</a>
+      <a href="vc-dashboard.html" class="nav-link">Executive Overview</a>
+      <a href="hod-dashboard.html" class="nav-link">Department (HOD)</a>
+      <div style="margin-top:auto;">
+        <button class="btn btn-danger" style="width:100%;" onclick="logout()">Sign Out</button>
+      </div>
+    </aside>
+
+    <div>
+      <header class="topbar">
+        <div>
+          <h1>Finance &amp; Payroll Dashboard</h1>
+          <p class="muted">Live salary calculation, DA/HRA breakdown &amp; net disbursement</p>
+        </div>
+        <span class="badge">ROLE: FINANCE</span>
+      </header>
+
+      <main class="content">
+        <div class="kpi-grid">
+          <div class="card"><p class="muted">PAYROLL EMPLOYEES</p><div class="kpi-val" id="finCount">0</div></div>
+          <div class="card"><p class="muted">TOTAL BASIC PAY</p><div class="kpi-val" id="finBasic">&#8377;0</div></div>
+          <div class="card"><p class="muted">TOTAL GROSS PAY</p><div class="kpi-val" style="color:var(--glow);" id="finGross">&#8377;0</div></div>
+          <div class="card"><p class="muted">NET DISBURSEMENT</p><div class="kpi-val" style="color:var(--emerald);" id="finNet">&#8377;0</div></div>
+        </div>
+
+        <div class="card">
+          <h3>Monthly Payroll Sheet</h3>
+          <table>
+            <thead>
+              <tr><th>Employee</th><th>Dept</th><th>Basic</th><th>DA (46%)</th><th>HRA (16%)</th><th>Gross</th><th>PF (12%)</th><th>Net Pay</th></tr>
+            </thead>
+            <tbody id="payrollTable">
+              <tr><td colspan="8" class="muted">Loading payroll...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </main>
+    </div>
+  </div>
+
+  <script src="../js/charts.js"></script>
+  <script>
+   const API_BASE = window.location.hostname === "127.0.0.1" || window.location.hostname === "localhost"
+  ? "http://127.0.0.1:8000/api"
+  : "/api";
+    async function loadPayroll() {
+      const tbody = document.getElementById("payrollTable");
+      try {
+        const res = await fetch(`${API_BASE}/employees`);
+        const data = await res.json();
+        const emps = data.employees || [];
+        let sumBasic = 0, sumGross = 0, sumNet = 0;
+
+        if (!emps.length) {
+          tbody.innerHTML = `<tr><td colspan="8" class="muted">No employees in payroll yet. Enroll staff via HR Dashboard.</td></tr>`;
+          return;
+        }
+
+        tbody.innerHTML = emps.map(e => {
+          const basic = Number(e.basic_salary);
+          const da = Math.round(basic * 0.46);
+          const hra = Math.round(basic * 0.16);
+          const gross = basic + da + hra;
+          const pf = Math.round(basic * 0.12);
+          const net = gross - pf;
+          sumBasic += basic; sumGross += gross; sumNet += net;
+          return `
+            <tr>
+              <td><strong>${e.full_name}</strong><br><span class="muted">${e.employee_code}</span></td>
+              <td>${e.department_code}</td>
+              <td>&#8377;${basic.toLocaleString("en-IN")}</td>
+              <td>&#8377;${da.toLocaleString("en-IN")}</td>
+              <td>&#8377;${hra.toLocaleString("en-IN")}</td>
+              <td>&#8377;${gross.toLocaleString("en-IN")}</td>
+              <td style="color:var(--rose);">-&#8377;${pf.toLocaleString("en-IN")}</td>
+              <td style="color:var(--emerald);"><strong>&#8377;${net.toLocaleString("en-IN")}</strong></td>
+            </tr>
+          `;
+        }).join("");
+
+        document.getElementById("finCount").textContent = emps.length;
+        document.getElementById("finBasic").textContent = "₹" + sumBasic.toLocaleString("en-IN");
+        document.getElementById("finGross").textContent = "₹" + sumGross.toLocaleString("en-IN");
+        document.getElementById("finNet").textContent = "₹" + sumNet.toLocaleString("en-IN");
+      } catch {
+        tbody.innerHTML = `<tr><td colspan="8" style="color:var(--rose);">API connection failed. Ensure uvicorn is running on port 8000.</td></tr>`;
+      }
+    }
+    loadPayroll();
+  </script>
+  <script src="../js/auth-guard.js"></script>
+</body>
+</html>

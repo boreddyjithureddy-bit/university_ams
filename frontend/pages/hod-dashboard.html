@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>University AMS — HOD Dashboard</title>
+  <link rel="stylesheet" href="../css/theme.css" />
+</head>
+<body>
+  <div class="layout">
+    <aside class="sidebar">
+      <h2>University AMS</h2>
+      <p class="sub">Head of Department</p>
+      <a href="hod-dashboard.html" class="nav-link active">Department Staff</a>
+      <a href="hr-dashboard.html" class="nav-link">HR &amp; Directory</a>
+      <a href="finance-dashboard.html" class="nav-link">Finance &amp; Payroll</a>
+      <a href="vc-dashboard.html" class="nav-link">Executive Overview</a>
+      <div style="margin-top:auto;">
+        <button class="btn btn-danger" style="width:100%;" onclick="logout()">Sign Out</button>
+      </div>
+    </aside>
+
+    <div>
+      <header class="topbar">
+        <div>
+          <h1>HOD Dashboard</h1>
+          <p class="muted">Filter staff across the 6 engineering departments</p>
+        </div>
+        <select id="deptFilter" class="btn" style="background:var(--bg-void); border:1px solid var(--border);" onchange="loadDepartmentData()">
+          <option value="CSE">CSE</option>
+          <option value="ECE">ECE</option>
+          <option value="CIVIL">CIVIL</option>
+          <option value="CHEMICAL">CHEMICAL</option>
+          <option value="MECH">MECH</option>
+          <option value="EEE">EEE</option>
+        </select>
+      </header>
+
+      <main class="content">
+        <div class="card" style="margin-top:22px;">
+          <h3 id="hodLeaveHeading">Department Leave Approvals</h3>
+          <table>
+            <thead>
+              <tr>
+                <th>ID</th>
+                <th>Employee</th>
+                <th>Type</th>
+                <th>Dates</th>
+                <th>Reason</th>
+                <th>Status</th>
+                <th>Action</th>
+              </tr>
+            </thead>
+            <tbody id="hodLeaveTable">
+              <tr><td colspan="7" class="muted">Loading department leave requests...</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="card">
+          <h3 id="deptHeading">CSE Department Staff</h3>
+          <table>
+            <thead>
+              <tr><th>Code</th><th>Name</th><th>Designation</th><th>Role</th><th>Status</th></tr>
+            </thead>
+            <tbody id="hodTable">
+              <tr><td colspan="5" class="muted">Loading department staff...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </main>
+    </div>
+  </div>
+
+  <script src="../js/charts.js"></script>
+  <script>
+    const API_BASE = window.location.hostname === "127.0.0.1" || window.location.hostname === "localhost"
+      ? "http://127.0.0.1:8000/api"
+      : "/api";
+
+    async function loadDeptStaff() {
+      const dept = document.getElementById("deptFilter").value;
+      document.getElementById("deptHeading").textContent = `${dept} Department Staff`;
+      const tbody = document.getElementById("hodTable");
+      try {
+        const res = await fetch(`${API_BASE}/employees?department_code=${dept}`);
+        const data = await res.json();
+        if (!data.employees.length) {
+          tbody.innerHTML = `<tr><td colspan="5" class="muted">No staff assigned to ${dept} yet.</td></tr>`;
+          return;
+        }
+        tbody.innerHTML = data.employees.map(e => `
+          <tr>
+            <td><strong>${e.employee_code}</strong></td>
+            <td>${e.full_name}</td>
+            <td>${e.designation}</td>
+            <td><span class="badge">${e.role_code}</span></td>
+            <td>${e.status}</td>
+          </tr>
+        `).join("");
+      } catch {
+        tbody.innerHTML = `<tr><td colspan="5" style="color:var(--rose);">Unable to reach API at ${API_BASE}.</td></tr>`;
+      }
+    }
+
+    async function loadDeptLeaves() {
+      const dept = document.getElementById("deptFilter").value;
+      document.getElementById("hodLeaveHeading").textContent = `${dept} Department Leave Approvals`;
+      const tbody = document.getElementById("hodLeaveTable");
+
+      try {
+        const res = await fetch(`${API_BASE}/leaves?department_code=${dept}`);
+        const data = await res.json();
+        const rows = data.leaves || [];
+
+        if (!rows.length) {
+          tbody.innerHTML = `<tr><td colspan="7" class="muted">No leave requests for ${dept}.</td></tr>`;
+          return;
+        }
+
+        tbody.innerHTML = rows.map(l => {
+          const isPending = l.status === "PENDING";
+          const statusColor =
+            l.status === "APPROVED" ? "var(--emerald)" :
+            l.status === "REJECTED" ? "var(--rose)" : "var(--glow)";
+
+          return `
+            <tr>
+              <td>#${l.id}</td>
+              <td><strong>${l.full_name}</strong><br><span class="muted">${l.employee_code}</span></td>
+              <td>${l.leave_type}</td>
+              <td>${l.from_date}<br><span class="muted">to ${l.to_date}</span></td>
+              <td>${l.reason}</td>
+              <td style="color:${statusColor}; font-weight:600;">${l.status}</td>
+              <td>
+                ${isPending ? `
+                  <button class="btn" style="padding:5px 10px; font-size:0.78rem; margin-right:6px;"
+                    onclick="reviewDeptLeave(${l.id}, 'APPROVED')">Approve</button>
+                  <button class="btn btn-danger" style="padding:5px 10px; font-size:0.78rem;"
+                    onclick="reviewDeptLeave(${l.id}, 'REJECTED')">Reject</button>
+                ` : `<span class="muted">Reviewed</span>`}
+              </td>
+            </tr>
+          `;
+        }).join("");
+      } catch {
+        tbody.innerHTML = `<tr><td colspan="7" style="color:var(--rose);">Unable to reach /api/leaves.</td></tr>`;
+      }
+    }
+
+    async function reviewDeptLeave(id, status) {
+      const user = JSON.parse(localStorage.getItem("ams_user") || "{}");
+      const res = await fetch(`${API_BASE}/leaves/${id}/status`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          status,
+          reviewed_by: user.full_name || "HOD"
+        })
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        return alert(err.detail || "Failed to update leave status.");
+      }
+      loadDeptLeaves();
+    }
+
+    function loadDepartmentData() {
+      loadDeptLeaves();
+      loadDeptStaff();
+    }
+
+    loadDepartmentData();
+  </script>
+  <script src="../js/auth-guard.js"></script>
+</body>
+</html>

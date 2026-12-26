@@ -1,0 +1,167 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>University AMS — Employee Portal</title>
+  <link rel="stylesheet" href="../css/theme.css" />
+</head>
+<body>
+  <div class="layout">
+    <aside class="sidebar">
+      <h2>University AMS</h2>
+      <p class="sub">Employee Self-Service</p>
+      <a href="employee-portal.html" class="nav-link active">My Portal</a>
+      <a href="hr-dashboard.html" class="nav-link">HR Directory</a>
+      <a href="finance-dashboard.html" class="nav-link">Payroll Overview</a>
+      <div style="margin-top:auto;">
+        <button class="btn btn-danger" style="width:100%;" onclick="logout()">Sign Out</button>
+      </div>
+    </aside>
+
+    <div>
+      <header class="topbar">
+        <div>
+          <h1>Employee Self-Service Portal</h1>
+          <p class="muted" id="empSubtitle">Profile, monthly salary slip &amp; leave requests</p>
+        </div>
+        <span class="badge" id="empRoleBadge">ROLE: EMPLOYEE</span>
+      </header>
+
+      <main class="content">
+        <div class="kpi-grid">
+          <div class="card"><p class="muted">DEPARTMENT</p><div class="kpi-val" id="empDept">—</div></div>
+          <div class="card"><p class="muted">BASIC PAY</p><div class="kpi-val" id="empBasic">&#8377;0</div></div>
+          <div class="card"><p class="muted">GROSS PAY</p><div class="kpi-val" style="color:var(--glow);" id="empGross">&#8377;0</div></div>
+          <div class="card"><p class="muted">EST. NET PAY</p><div class="kpi-val" style="color:var(--emerald);" id="empNet">&#8377;0</div></div>
+        </div>
+
+        <div class="card" style="margin-bottom:22px;">
+          <h3>My Salary Slip Breakdown</h3>
+          <table>
+            <thead>
+              <tr><th>Component</th><th>Type</th><th>Calculation</th><th>Amount</th></tr>
+            </thead>
+            <tbody id="slipTable">
+              <tr><td colspan="4" class="muted">Loading salary slip...</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="card">
+          <h3>Quick Leave Request</h3>
+          <form id="leaveForm" style="display:grid; grid-template-columns:repeat(auto-fit,minmax(190px,1fr)); gap:12px; margin-bottom:14px;">
+            <select id="leaveType" class="btn" style="background:var(--bg-void); border:1px solid var(--border);">
+              <option value="Casual Leave">Casual Leave (CL)</option>
+              <option value="Earned Leave">Earned Leave (EL)</option>
+              <option value="Medical Leave">Medical Leave (ML)</option>
+              <option value="On Duty">On Duty (OD)</option>
+            </select>
+            <input id="leaveFrom" type="date" class="btn" style="background:var(--bg-void); border:1px solid var(--border);" required />
+            <input id="leaveTo" type="date" class="btn" style="background:var(--bg-void); border:1px solid var(--border);" required />
+            <input id="leaveReason" class="btn" style="background:var(--bg-void); text-align:left; border:1px solid var(--border);" placeholder="Reason" required />
+            <button type="submit" class="btn">Submit Request</button>
+          </form>
+          <p id="leaveStatus" class="muted" style="font-size:0.85rem;"></p>
+        </div>
+      </main>
+    </div>
+  </div>
+
+  <script>
+    const API_BASE = window.location.hostname === "127.0.0.1" || window.location.hostname === "localhost"
+  ? "http://127.0.0.1:8000/api"
+  : "/api";
+    const user = JSON.parse(localStorage.getItem("ams_user") || "{}");
+
+    function logout() {
+      localStorage.removeItem("ams_token");
+      localStorage.removeItem("ams_user");
+      window.location.href = "login.html";
+    }
+
+    async function loadMyPortal() {
+      if (user.full_name) {
+        document.getElementById("empSubtitle").textContent = `${user.full_name} — ${user.designation || "Staff"}`;
+        document.getElementById("empRoleBadge").textContent = `ROLE: ${user.role_code || "EMPLOYEE"}`;
+        document.getElementById("empDept").textContent = user.department_code || "—";
+      }
+
+      const slipTable = document.getElementById("slipTable");
+      try {
+        const res = await fetch(`${API_BASE}/employees`);
+        const data = await res.json();
+        const emps = data.employees || [];
+        const me = emps.find(e => e.full_name === user.full_name) || emps[0];
+
+        if (!me) {
+          slipTable.innerHTML = `<tr><td colspan="4" class="muted">No employee record found in database.</td></tr>`;
+          return;
+        }
+
+        document.getElementById("empDept").textContent = me.department_code;
+        const basic = Number(me.basic_salary);
+        const da = Math.round(basic * 0.46);
+        const hra = Math.round(basic * 0.16);
+        const gross = basic + da + hra;
+        const pf = Math.round(basic * 0.12);
+        const net = gross - pf;
+
+        document.getElementById("empBasic").textContent = "₹" + basic.toLocaleString("en-IN");
+        document.getElementById("empGross").textContent = "₹" + gross.toLocaleString("en-IN");
+        document.getElementById("empNet").textContent = "₹" + net.toLocaleString("en-IN");
+
+        slipTable.innerHTML = `
+          <tr><td>Basic Salary</td><td>Earning</td><td>Base</td><td>&#8377;${basic.toLocaleString("en-IN")}</td></tr>
+          <tr><td>Dearness Allowance (DA)</td><td>Earning</td><td>46% of Basic</td><td>&#8377;${da.toLocaleString("en-IN")}</td></tr>
+          <tr><td>House Rent Allowance (HRA)</td><td>Earning</td><td>16% of Basic</td><td>&#8377;${hra.toLocaleString("en-IN")}</td></tr>
+          <tr><td>Provident Fund (PF)</td><td style="color:var(--rose);">Deduction</td><td>12% of Basic</td><td style="color:var(--rose);">-&#8377;${pf.toLocaleString("en-IN")}</td></tr>
+          <tr><td><strong>Net Payable</strong></td><td><strong>Summary</strong></td><td>Gross &minus; PF</td><td style="color:var(--emerald);"><strong>&#8377;${net.toLocaleString("en-IN")}</strong></td></tr>
+        `;
+      } catch {
+        slipTable.innerHTML = `<tr><td colspan="4" style="color:var(--rose);">Unable to reach API at ${API_BASE}. Make sure uvicorn is running.</td></tr>`;
+      }
+    }
+
+    document.getElementById("leaveForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const statusEl = document.getElementById("leaveStatus");
+
+      const payload = {
+        employee_code: user.employee_code || user.username || "EMP-001",
+        full_name: user.full_name || "Employee",
+        department_code: user.department_code || document.getElementById("empDept").textContent || "CSE",
+        leave_type: document.getElementById("leaveType").value,
+        from_date: document.getElementById("leaveFrom").value,
+        to_date: document.getElementById("leaveTo").value,
+        reason: document.getElementById("leaveReason").value.trim()
+      };
+
+      try {
+        const res = await fetch(`${API_BASE}/leaves/apply`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload)
+        });
+        const data = await res.json();
+        if (!res.ok) throw new Error(data.detail || "Submission failed");
+
+        statusEl.style.color = "var(--emerald)";
+        statusEl.textContent = `Submitted! Request #${data.id} is now ${data.status}.`;
+        e.target.reset();
+      } catch (err) {
+        statusEl.style.color = "var(--rose)";
+        statusEl.textContent = err.message;
+      }
+    });
+
+    loadMyPortal();
+  </script>
+</body>
+</html>
+
+    loadMyPortal();
+  </script>
+  <script src="../js/auth-guard.js"></script>
+</body>
+</html>

@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>University AMS — HR Dashboard</title>
+  <link rel="stylesheet" href="../css/theme.css" />
+</head>
+<body>
+  <div class="layout">
+    <aside class="sidebar">
+      <h2>University AMS</h2>
+      <p class="sub">Human Resources Office</p>
+      <a href="hr-dashboard.html" class="nav-link active">Enroll &amp; Directory</a>
+      <a href="vc-dashboard.html" class="nav-link">Executive Overview</a>
+      <a href="finance-dashboard.html" class="nav-link">Payroll &amp; Finance</a>
+      <a href="hod-dashboard.html" class="nav-link">Department (HOD)</a>
+      <div style="margin-top:auto;">
+        <button class="btn btn-danger" style="width:100%;" onclick="logout()">Sign Out</button>
+      </div>
+    </aside>
+
+    <div>
+      <header class="topbar">
+        <div>
+          <h1>HR Dashboard</h1>
+          <p class="muted">Employee enrollment, credentials generation &amp; staff directory</p>
+        </div>
+        <span class="badge">ROLE: HR</span>
+      </header>
+
+      <main class="content">
+        <div class="card" style="margin-top:22px;">
+          <h3>Pending Leave Approvals (University-Wide)</h3>
+          <table>
+            <thead>
+              <tr>
+                <th>ID</th>
+                <th>Employee</th>
+                <th>Dept</th>
+                <th>Type</th>
+                <th>Dates</th>
+                <th>Reason</th>
+                <th>Status</th>
+                <th>Action</th>
+              </tr>
+            </thead>
+            <tbody id="leaveApprovalTable">
+              <tr><td colspan="8" class="muted">Loading leave requests...</td></tr>
+            </tbody>
+          </table>
+        </div>
+
+        <div class="card" style="margin-bottom:22px;">
+          <h3>Enroll New Employee &amp; Generate Login Credentials</h3>
+          <form id="enrollForm" style="display:grid; grid-template-columns:repeat(auto-fit,minmax(210px,1fr)); gap:12px;">
+            <input id="eName" class="btn" style="background:var(--bg-void); text-align:left; border:1px solid var(--border);" placeholder="Full Legal Name" required />
+            <input id="eEmail" type="email" class="btn" style="background:var(--bg-void); text-align:left; border:1px solid var(--border);" placeholder="Official Email" required />
+            <input id="eMobile" class="btn" style="background:var(--bg-void); text-align:left; border:1px solid var(--border);" placeholder="Mobile Number" required />
+            <select id="eDept" class="btn" style="background:var(--bg-void); border:1px solid var(--border);">
+              <option value="CSE">CSE</option>
+              <option value="ECE">ECE</option>
+              <option value="CIVIL">CIVIL</option>
+              <option value="CHEMICAL">CHEMICAL</option>
+              <option value="MECH">MECH</option>
+              <option value="EEE">EEE</option>
+            </select>
+            <input id="eDesig" class="btn" style="background:var(--bg-void); text-align:left; border:1px solid var(--border);" placeholder="Designation (e.g. Asst Prof)" required />
+            <select id="eRole" class="btn" style="background:var(--bg-void); border:1px solid var(--border);">
+              <option value="FACULTY">FACULTY</option>
+              <option value="HOD">HOD</option>
+              <option value="HR">HR</option>
+              <option value="FINANCE">FINANCE</option>
+              <option value="REGISTRAR">REGISTRAR</option>
+              <option value="VC">VC</option>
+              <option value="EMPLOYEE">EMPLOYEE</option>
+            </select>
+            <input id="eSalary" type="number" class="btn" style="background:var(--bg-void); text-align:left; border:1px solid var(--border);" value="65000" required />
+            <button type="submit" class="btn">Enroll &amp; Issue Credentials</button>
+          </form>
+
+          <div id="credOutput" style="display:none; margin-top:16px; padding:14px; border-radius:8px; background:rgba(16,185,129,0.12); border:1px solid var(--emerald);">
+            <strong>Employee Enrolled!</strong><br />
+            Code: <code id="outCode"></code> &nbsp;|&nbsp;
+            Username: <code id="outUser"></code> &nbsp;|&nbsp;
+            Temp Password: <code id="outPass"></code>
+          </div>
+        </div>
+
+        <div class="card">
+          <h3>Enrolled Employees Directory</h3>
+          <table>
+            <thead>
+              <tr><th>Code</th><th>Name</th><th>Dept</th><th>Designation</th><th>Role</th><th>Basic Pay</th><th>Status</th></tr>
+            </thead>
+            <tbody id="hrEmpTable">
+              <tr><td colspan="7" class="muted">Loading employees...</td></tr>
+            </tbody>
+          </table>
+        </div>
+      </main>
+    </div>
+  </div>
+
+  <script src="../js/charts.js"></script>
+  <script>
+const API_BASE = window.location.hostname === "127.0.0.1" || window.location.hostname === "localhost"
+  ? "http://127.0.0.1:8000/api"
+  : "/api";
+    async function loadEmployees() {
+      const tbody = document.getElementById("hrEmpTable");
+      try {
+        const res = await fetch(`${API_BASE}/employees`);
+        const data = await res.json();
+        if (!data.employees.length) {
+          tbody.innerHTML = `<tr><td colspan="7" class="muted">No employees enrolled yet.</td></tr>`;
+          return;
+        }
+        tbody.innerHTML = data.employees.map(e => `
+          <tr>
+            <td><strong>${e.employee_code}</strong></td>
+            <td>${e.full_name}</td>
+            <td>${e.department_code}</td>
+            <td>${e.designation}</td>
+            <td><span class="badge">${e.role_code}</span></td>
+            <td>&#8377;${Number(e.basic_salary).toLocaleString("en-IN")}</td>
+            <td>${e.status}</td>
+          </tr>
+        `).join("");
+      } catch {
+        tbody.innerHTML = `<tr><td colspan="7" style="color:var(--rose);">Unable to reach API at ${API_BASE}. Make sure uvicorn is running.</td></tr>`;
+      }
+    }
+
+    document.getElementById("enrollForm").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const payload = {
+        full_name: document.getElementById("eName").value.trim(),
+        email: document.getElementById("eEmail").value.trim(),
+        mobile: document.getElementById("eMobile").value.trim(),
+        department_code: document.getElementById("eDept").value,
+        designation: document.getElementById("eDesig").value.trim(),
+        role_code: document.getElementById("eRole").value,
+        basic_salary: Number(document.getElementById("eSalary").value)
+      };
+      const res = await fetch(`${API_BASE}/employees/enroll`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload)
+      });
+      const data = await res.json();
+      if (!res.ok) return alert(data.detail || "Enrollment failed");
+
+      document.getElementById("outCode").textContent = data.employee_code;
+      document.getElementById("outUser").textContent = data.credentials.username;
+      document.getElementById("outPass").textContent = data.credentials.temporary_password;
+      document.getElementById("credOutput").style.display = "block";
+      e.target.reset();
+      loadEmployees();
+    });
+    const API_BASE_LEAVES = "http://127.0.0.1:8000/api";
+
+    async function loadLeaves() {
+      const tbody = document.getElementById("leaveApprovalTable");
+      try {
+        const res = await fetch(`${API_BASE_LEAVES}/leaves`);
+        const data = await res.json();
+        const rows = data.leaves || [];
+
+        if (!rows.length) {
+          tbody.innerHTML = `<tr><td colspan="8" class="muted">No leave requests found.</td></tr>`;
+          return;
+        }
+
+        tbody.innerHTML = rows.map(l => {
+          const isPending = l.status === "PENDING";
+          const statusColor =
+            l.status === "APPROVED" ? "var(--emerald)" :
+            l.status === "REJECTED" ? "var(--rose)" : "var(--glow)";
+
+          return `
+            <tr>
+              <td>#${l.id}</td>
+              <td><strong>${l.full_name}</strong><br><span class="muted">${l.employee_code}</span></td>
+              <td>${l.department_code}</td>
+              <td>${l.leave_type}</td>
+              <td>${l.from_date}<br><span class="muted">to ${l.to_date}</span></td>
+              <td>${l.reason}</td>
+              <td style="color:${statusColor}; font-weight:600;">${l.status}</td>
+              <td>
+                ${isPending ? `
+                  <button class="btn" style="padding:5px 10px; font-size:0.78rem; margin-right:6px;"
+                    onclick="reviewLeave(${l.id}, 'APPROVED')">Approve</button>
+                  <button class="btn btn-danger" style="padding:5px 10px; font-size:0.78rem;"
+                    onclick="reviewLeave(${l.id}, 'REJECTED')">Reject</button>
+                ` : `<span class="muted">Reviewed</span>`}
+              </td>
+            </tr>
+          `;
+        }).join("");
+      } catch {
+        tbody.innerHTML = `<tr><td colspan="8" style="color:var(--rose);">Unable to reach /api/leaves.</td></tr>`;
+      }
+    }
+
+    async function reviewLeave(id, status) {
+      const user = JSON.parse(localStorage.getItem("ams_user") || "{}");
+      const res = await fetch(`${API_BASE_LEAVES}/leaves/${id}/status`, {
+        method: "PATCH",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          status,
+          reviewed_by: user.full_name || "HR"
+        })
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        return alert(err.detail || "Failed to update leave status.");
+      }
+      loadLeaves();
+    }
+
+    loadLeaves();
+
+    loadEmployees();
+  </script>
+  <script src="../js/auth-guard.js"></script>
+</body>
+</html>
